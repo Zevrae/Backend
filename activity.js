@@ -1,7 +1,8 @@
 import Order from './models/Order.js';
 import mongoose from 'mongoose';
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { isIP } from 'node:net';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { protect, optionalAuth, authorize } from './middleware/auth.js';
 
 const browserEvents = ['Visit','Product','CartAdd','LoginPrompt','CheckoutClick','Checkout','OrderConfirmation'];
@@ -23,19 +24,27 @@ export async function recordLogin(user,method) {
 }
 
 const router = Router();
-router.post('/',
-  rateLimit({windowMs:60000, limit:6000, keyGenerator:()=> 'store', legacyHeaders:false}),
-  rateLimit({windowMs:60000, limit:120, standardHeaders:true, legacyHeaders:false,
-    keyGenerator:req=>typeof req.body?.session === 'string' && /^[a-f0-9-]{36}$/.test(req.body.session)
-      ? req.body.session : 'invalid'}),
-  optionalAuth, async (req,res) => {
+// Only accept the nearest forwarded address on private ingress or Render.
+// Never trust arbitrary leftmost addresses or a browser-generated session as an IP.
+function clientKey(req) {
+  const peer = (req.socket.remoteAddress || '').replace(/^::ffff:/,'');
+  const behindProxy = process.env.RENDER === 'true' || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|::1$)/.test(peer);
+  const nearest = behindProxy ? (req.get('x-forwarded-for') || '').split(',').pop().trim() : '';
+  return ipKeyGenerator(isIP(nearest) ? nearest : peer);
+}
+router.post('/', (req,res,next) => {
     if (!['https://www.zevrae.com','https://zevrae.com'].includes(req.get('origin')) ||
         !req.is('application/json')) return res.sendStatus(403);
-    const {kind,section,source,product,session,consent,order} = req.body || {};
+    const {kind,section,source,session,consent} = req.body || {};
     if (consent !== true || !browserEvents.includes(kind) ||
         typeof session !== 'string' || !/^[a-f0-9-]{36}$/.test(session) ||
         !['home','product','bag','checkout','collection','other'].includes(section) ||
         !['instagram','facebook','google','other','direct'].includes(source)) return res.sendStatus(400);
+    return next();
+  },
+  rateLimit({windowMs:60000, limit:240, keyGenerator:clientKey, standardHeaders:true, legacyHeaders:false}),
+  optionalAuth, async (req,res) => {
+    const {kind,section,source,product,session,order} = req.body;
     try {
       if (kind === 'OrderConfirmation') {
         if (!req.user || typeof order !== 'string' || !/^[a-f0-9]{24}$/.test(order)) return res.sendStatus(403);
