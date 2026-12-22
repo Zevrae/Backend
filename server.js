@@ -1,3 +1,4 @@
+import activity from "./activity.js";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -130,6 +131,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/reviews", reviewStandaloneRoutes);
 app.use("/api/discounts", discountRoutes);
 app.use("/api/collections", collectionRoutes);
+app.use("/api/activity", activity);
 app.use("/api/analysis", analysisRoutes);
 app.use("/api/tryon", tryonRoutes);
 app.use("/api/images", imageRoutes);
