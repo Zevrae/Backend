@@ -1,3 +1,4 @@
+import { recordLogin } from "../activity.js";
 import User from "../models/User.js";
 import generateToken from "../utils/generateToken.js";
 import { hashToken } from "../utils/tokens.js";
@@ -369,6 +370,7 @@ export const login = async (req, res, next) => {
     }
 
     const token = generateToken(user._id);
+    await recordLogin(user, "password");
     res.json({ success: true, token, data: user.toSafeObject() });
   } catch (err) {
     next(err);
@@ -476,6 +478,7 @@ export const googleLogin = async (req, res, next) => {
     }
 
     const token = generateToken(user._id);
+    await recordLogin(user, "google");
     res.json({ success: true, token, data: user.toSafeObject() });
   } catch (err) {
     next(err);
