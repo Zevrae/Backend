@@ -35,12 +35,12 @@ router.post('/', (req,res,next) => {
         !['instagram','facebook','google','other','direct'].includes(source)) return res.sendStatus(400);
     return next();
   },
+  rateLimit({windowMs:60000, limit:120, standardHeaders:true, legacyHeaders:false,
+    keyGenerator:req=>'session:'+req.body.session}),
   rateLimit({windowMs:60000, limit:6000, keyGenerator:peerKey, legacyHeaders:false}),
   optionalAuth,
-  rateLimit({windowMs:60000, limit:3000, keyGenerator:()=> 'guest-activity',
-    skip:req=>Boolean(req.user), legacyHeaders:false}),
-  rateLimit({windowMs:60000, limit:120, standardHeaders:true, legacyHeaders:false,
-    keyGenerator:req=>req.user ? 'user:'+req.user._id : 'guest:'+req.body.session}),
+  rateLimit({windowMs:60000, limit:req=>req.user ? 240 : 3000, legacyHeaders:false,
+    keyGenerator:req=>req.user ? 'user:'+req.user._id : 'guest-activity'}),
   async (req,res) => {
     const {kind,section,source,product,session,order} = req.body;
     try {
